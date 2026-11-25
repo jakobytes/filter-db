@@ -284,3 +284,27 @@ dbexport: \
 %.tbl: $(tmp_dir)/%.tbl.csv
 	$(mysql) < tables/$*.sql
 
+
+###################################################################
+# PARQUET EXPORT
+# (an alternative to dbexport: the same tables as Parquet files,
+# without MariaDB)
+###################################################################
+
+PARQUET_DIR := $(if $(PARQUET_DIR),$(PARQUET_DIR),parquet)
+
+# the tables read by Runoregi and Visualizations
+parquet_tables = \
+  collectors maps map_pol places polygons pol_pl poems p_col p_dupl \
+  p_pl p_sim p_clust p_typ p_year raw_meta refs runoregi_pages types \
+  verses verse_poem verses_cl words word_occ v_clusterings v_clust v_sim
+# computed from the tables above
+parquet_computed = p_clust_freq v_clust_freq word_freq place_stats
+
+parquet: $(tmp_dir) \
+  $(patsubst %,$(tmp_dir)/%.tbl.csv,$(filter-out runoregi_pages,$(parquet_tables))) \
+  $(tmp_dir)/runoregi_pages.tbl.tsv
+	$(python) scripts/export_parquet.py -i $(tmp_dir) -s tables \
+	  -o $(PARQUET_DIR) $(parquet_tables) $(parquet_computed)
+
+.PHONY: parquet
