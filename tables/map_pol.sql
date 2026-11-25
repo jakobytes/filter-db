@@ -9,7 +9,7 @@ CREATE TABLE map_pol(
 );
 
 LOAD DATA LOCAL INFILE 'data/map_pol.tbl.csv' INTO TABLE map_pol
-  FIELDS TERMINATED BY ',';
+  FIELDS TERMINATED BY ',' IGNORE 1 ROWS;
 
 UPDATE dbmeta SET last_modified = current_timestamp(), ready = 1
   WHERE table_name = 'map_pol';

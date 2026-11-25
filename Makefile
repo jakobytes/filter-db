@@ -47,7 +47,7 @@ $(tmp_dir)/collectors.tbl.csv: $(DATA_DIR)/collectors.csv
 
 $(tmp_dir)/maps.tbl.csv:
 	echo 'map_id,name' > $@
-	echo '0,"parishes (all)",' >> $@
+	echo '0,"parishes (all)"' >> $@
 	echo '1,"counties (all)"' >> $@
 	echo '2,"parishes (Northern)"' >> $@
 	echo '3,"counties (Northern)"' >> $@
@@ -139,7 +139,9 @@ $(tmp_dir)/poems.tbl.csv: $(DATA_DIR)/poems.csv
 	mkdir -p $(tmp_dir)
 	$(trk) -a -i $< -o $@ -d poem_id:p_id:$(tmp_dir)/poems.idmap.csv
 
-$(tmp_dir)/verse_poem.tbl.csv: $(DATA_DIR)/verses.csv
+$(tmp_dir)/verse_poem.tbl.csv: \
+  $(DATA_DIR)/verses.csv \
+  $(tmp_dir)/poems.tbl.csv
 	mkdir -p $(tmp_dir)
 	$(trk) -i $< -o $@ \
 	       -d verse_type,text:v_id:$(tmp_dir)/verses.tbl.csv \
@@ -175,6 +177,7 @@ $(tmp_dir)/raw_meta.tbl.csv: \
 
 $(tmp_dir)/p_col.tbl.csv: \
   $(DATA_DIR)/poem_collector.csv \
+  $(tmp_dir)/poems.tbl.csv \
   $(tmp_dir)/collectors.tbl.csv
 	csvcut -c col_id,collector_id $(tmp_dir)/collectors.tbl.csv \
 	  > $(tmp_dir)/collectors.idmap.csv
@@ -186,53 +189,67 @@ $(tmp_dir)/runoregi_pages.tbl.tsv: \
   $(DATA_DIR)/runoregi_pages.tsv
 	cp $< $@
 
-$(tmp_dir)/p_dupl.tbl.csv: $(DATA_DIR)/poem_duplicates.csv
+$(tmp_dir)/p_dupl.tbl.csv: \
+  $(DATA_DIR)/poem_duplicates.csv \
+  $(tmp_dir)/poems.tbl.csv
 	$(trk) -O -i $(DATA_DIR)/poem_duplicates.csv -o $@ \
 	       -d poem_id:p_id:$(tmp_dir)/poems.idmap.csv \
 	          master_poem_id:master_p_id:$(tmp_dir)/poems.idmap.csv:master_p_id,master_poem_id
 
 $(tmp_dir)/p_pl.tbl.csv: \
   $(DATA_DIR)/poem_place.csv \
+  $(tmp_dir)/poems.tbl.csv \
   $(tmp_dir)/places.tbl.csv
 	$(trk) -O -i $< -o $@ \
 	       -d poem_id:p_id:$(tmp_dir)/poems.idmap.csv \
 	          place_id:pl_id:$(tmp_dir)/places.idmap.csv
 
 $(tmp_dir)/p_year.tbl.csv: \
-  $(DATA_DIR)/poem_year.csv
+  $(DATA_DIR)/poem_year.csv \
+  $(tmp_dir)/poems.tbl.csv
 	$(trk) -O -i $< -o $@ -d poem_id:p_id:$(tmp_dir)/poems.idmap.csv
 
 $(tmp_dir)/p_typ.tbl.csv: \
   $(DATA_DIR)/poem_types.csv \
+  $(tmp_dir)/poems.tbl.csv \
   $(tmp_dir)/types.tbl.csv
 	$(trk) -O -i $< -o $@ \
 	       -d poem_id:p_id:$(tmp_dir)/poems.idmap.csv \
 	          type_id:t_id:$(tmp_dir)/types.idmap.csv
 
 $(tmp_dir)/refs.tbl.csv: \
-  $(DATA_DIR)/refs.csv
+  $(DATA_DIR)/refs.csv \
+  $(tmp_dir)/poems.tbl.csv
 	$(trk) -i $< -o $@ -d poem_id:p_id:$(tmp_dir)/poems.idmap.csv
 
-$(tmp_dir)/p_sim.tbl.csv: $(DATA_DIR)/p_sim.csv
+$(tmp_dir)/p_sim.tbl.csv: \
+  $(DATA_DIR)/p_sim.csv \
+  $(tmp_dir)/poems.tbl.csv
 	$(trk) -O -i $< -o $@ \
 	  -d poem_id_1:p1_id:$(tmp_dir)/poems.idmap.csv:p1_id,poem_id_1 \
 	     poem_id_2:p2_id:$(tmp_dir)/poems.idmap.csv:p2_id,poem_id_2
 
-$(tmp_dir)/p_clust.tbl.csv: $(DATA_DIR)/p_clust.tsv
+$(tmp_dir)/p_clust.tbl.csv: \
+  $(DATA_DIR)/p_clust.tsv \
+  $(tmp_dir)/poems.tbl.csv
 	csvformat -t $< | sed '1ipoem_id,clust_id' \
-	| $(trk) -i - -o $@ -d poem_id:p_id:data/poems.idmap.csv
+	| $(trk) -i - -o $@ -d poem_id:p_id:$(tmp_dir)/poems.idmap.csv
 
 $(tmp_dir)/v_clusterings.tbl.csv: $(DATA_DIR)/v_clusterings.csv
 	cp $< $@
 
-$(tmp_dir)/v_sim.tbl.csv: $(DATA_DIR)/v_sim.tsv
+$(tmp_dir)/v_sim.tbl.csv: \
+  $(DATA_DIR)/v_sim.tsv \
+  $(tmp_dir)/verses_cl.tbl.csv
 	csvformat -t $< | sed '1itext_1,text_2,sim' \
 	| python3 scripts/map_columns.py -m -f text_1 -t v1_id -H v1_id,text_1 \
 	                                 $(tmp_dir)/verses_cl.tbl.csv \
 	| python3 scripts/map_columns.py -m -f text_2 -t v2_id -H v2_id,text_2 \
 	                                 $(tmp_dir)/verses_cl.tbl.csv > $@
 
-$(tmp_dir)/v_clust.tbl.csv: $(DATA_DIR)/v_clust.tsv
+$(tmp_dir)/v_clust.tbl.csv: \
+  $(DATA_DIR)/v_clust.tsv \
+  $(tmp_dir)/verses_cl.tbl.csv
 	csvformat -t $< | sed '1iclustering_id,text,clust_id' \
 	| python3 scripts/map_columns.py -m -f text -t v_id \
 	                                 $(tmp_dir)/verses_cl.tbl.csv > $@
