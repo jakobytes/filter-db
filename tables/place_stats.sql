@@ -5,7 +5,7 @@ DROP TABLE IF EXISTS place_stats;
 
 CREATE TABLE place_stats(
   pl_id INTEGER NOT NULL,
-  collection ENUM('skvr', 'erab', 'jr', 'literary'),
+  collection ENUM('skvr', 'erab', 'jr', 'literary', 'vldl'),
   npoems INTEGER UNSIGNED DEFAULT 0,
   nverses INTEGER UNSIGNED DEFAULT 0,
   nwords INTEGER UNSIGNED DEFAULT 0,
