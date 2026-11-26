@@ -5,6 +5,13 @@ python = python3
 trk = $(python) scripts/translate_keys.py
 mysql = mysql -D $(DB_NAME)
 
+# Embedding models (space-separated, in the order of their clustering IDs)
+# whose verse similarities and clusterings are added by the targets
+# `parquet-emb` and `dbexport-emb`. The files of each model are read from
+# $(EMB_DIR)/<model>/: v_sim.tsv, v_clust.tsv and v_clusterings.csv.
+EMB_MODELS ?=
+EMB_DIR := $(if $(EMB_DIR),$(EMB_DIR),$(DATA_DIR)/emb)
+
 ###################################################################
 # RUNOREGI DATABASE
 # (generating unique numeric keys for the combined dataset)
@@ -235,8 +242,26 @@ $(tmp_dir)/p_clust.tbl.csv: \
 	csvformat -t $< | sed '1ipoem_id,clust_id' \
 	| $(trk) -i - -o $@ -d poem_id:p_id:$(tmp_dir)/poems.idmap.csv
 
-$(tmp_dir)/v_clusterings.tbl.csv: $(DATA_DIR)/v_clusterings.csv
-	cp $< $@
+# With EMB_MODELS, v_clusterings and v_clust also contain the clusterings
+# of the embedding models. emb_models.txt records the models they were
+# built with, so that they are rebuilt when EMB_MODELS changes.
+v_clusterings_in = $(DATA_DIR)/v_clusterings.csv \
+  $(foreach m,$(EMB_MODELS),$(EMB_DIR)/$(m)/v_clusterings.csv)
+v_clust_in = $(DATA_DIR)/v_clust.tsv \
+  $(foreach m,$(EMB_MODELS),$(EMB_DIR)/$(m)/v_clust.tsv)
+
+$(tmp_dir)/emb_models.txt: FORCE
+	mkdir -p $(tmp_dir)
+	echo '$(EMB_MODELS)' | cmp -s - $@ || echo '$(EMB_MODELS)' > $@
+
+FORCE:
+.PHONY: FORCE
+
+$(tmp_dir)/v_clusterings.tbl.csv: \
+  $(v_clusterings_in) \
+  $(tmp_dir)/emb_models.txt
+	head -n 1 $< > $@
+	for f in $(v_clusterings_in); do tail -n +2 $$f; done >> $@
 
 $(tmp_dir)/v_sim.tbl.csv: \
   $(DATA_DIR)/v_sim.tsv \
@@ -248,11 +273,41 @@ $(tmp_dir)/v_sim.tbl.csv: \
 	                                 $(tmp_dir)/verses_cl.tbl.csv > $@
 
 $(tmp_dir)/v_clust.tbl.csv: \
-  $(DATA_DIR)/v_clust.tsv \
+  $(v_clust_in) \
+  $(tmp_dir)/emb_models.txt \
   $(tmp_dir)/verses_cl.tbl.csv
-	csvformat -t $< | sed '1iclustering_id,text,clust_id' \
+	cat $(v_clust_in) | csvformat -t | sed '1iclustering_id,text,clust_id' \
 	| python3 scripts/map_columns.py -m -f text -t v_id \
 	                                 $(tmp_dir)/verses_cl.tbl.csv > $@
+
+# The verse similarities of the embedding models, numbered by sim_id from 1
+# in the order of EMB_MODELS, and the sim_id of each embedding clustering,
+# so that Runoregi can use them instead of the n-gram similarities (v_sim)
+# for these clusterings.
+$(tmp_dir)/v_sim_emb.tbl.csv: \
+  $(foreach m,$(EMB_MODELS),$(EMB_DIR)/$(m)/v_sim.tsv) \
+  $(tmp_dir)/emb_models.txt \
+  $(tmp_dir)/verses_cl.tbl.csv
+	echo 'sim_id,v1_id,v2_id,sim' > $@
+	i=1; for m in $(EMB_MODELS); do \
+	  csvformat -t $(EMB_DIR)/$$m/v_sim.tsv | sed '1itext_1,text_2,sim' \
+	  | python3 scripts/map_columns.py -m -f text_1 -t v1_id -H v1_id,text_1 \
+	                                   $(tmp_dir)/verses_cl.tbl.csv \
+	  | python3 scripts/map_columns.py -m -f text_2 -t v2_id -H v2_id,text_2 \
+	                                   $(tmp_dir)/verses_cl.tbl.csv \
+	  | tail -n +2 | sed "s/^/$$i,/" >> $@; \
+	  i=$$((i+1)); \
+	done
+
+$(tmp_dir)/v_clust_sim.tbl.csv: \
+  $(foreach m,$(EMB_MODELS),$(EMB_DIR)/$(m)/v_clusterings.csv) \
+  $(tmp_dir)/emb_models.txt
+	echo 'clustering_id,sim_id' > $@
+	i=1; for m in $(EMB_MODELS); do \
+	  tail -n +2 $(EMB_DIR)/$$m/v_clusterings.csv | cut -d, -f1 \
+	  | sed "s/$$/,$$i/" >> $@; \
+	  i=$$((i+1)); \
+	done
 
 ###################################################################
 # DATABASE EXPORT
@@ -281,8 +336,22 @@ dbexport: \
   word_freq.tbl \
   place_stats.tbl
 
+# the embedding similarities (see EMB_MODELS), after dbexport
+dbexport-emb: \
+  check-emb \
+  v_clusterings.tbl \
+  v_clust.tbl \
+  v_sim_emb.tbl \
+  v_clust_sim.tbl \
+  v_clust_freq.tbl
+
 %.tbl: $(tmp_dir)/%.tbl.csv
 	$(mysql) < tables/$*.sql
+
+check-emb:
+	$(if $(EMB_MODELS),,$(error EMB_MODELS is not set))
+
+.PHONY: dbexport dbexport-emb check-emb
 
 
 ###################################################################
@@ -307,4 +376,15 @@ parquet: $(tmp_dir) \
 	$(python) scripts/export_parquet.py -i $(tmp_dir) -s tables \
 	  -o $(PARQUET_DIR) $(parquet_tables) $(parquet_computed)
 
-.PHONY: parquet
+# The embedding similarities (see EMB_MODELS), after `make parquet`: adds
+# v_sim_emb and v_clust_sim, and rewrites the tables that change with the
+# embedding clusterings.
+parquet_emb_tables = v_clusterings v_clust v_sim_emb v_clust_sim
+
+parquet-emb: check-emb $(tmp_dir) \
+  $(patsubst %,$(tmp_dir)/%.tbl.csv,$(parquet_emb_tables)) \
+  $(tmp_dir)/verse_poem.tbl.csv
+	$(python) scripts/export_parquet.py -i $(tmp_dir) -s tables \
+	  -o $(PARQUET_DIR) $(parquet_emb_tables) v_clust_freq
+
+.PHONY: parquet parquet-emb

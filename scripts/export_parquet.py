@@ -21,7 +21,8 @@ the database:
 - rows are sorted by the primary key;
 - UPDATE t SET a = b WHERE a IS NULL statements are applied;
 - the tables computed in SQL (INSERT INTO ... SELECT) are computed here,
-  and dbmeta lists the exported tables.
+  and dbmeta lists the exported tables (keeping the entries of earlier
+  runs into the same directory).
 
 Unlike MariaDB, over-long strings are not truncated to CHAR(n)/VARCHAR(n),
 and backslashes in CSV files are kept as they are (csvkit does not escape
@@ -556,10 +557,20 @@ def main():
         exported.append(name)
         logging.info('{:<16} {:>10} rows (computed)'.format(name, len(df)))
 
+    # dbmeta: the tables exported now, plus those of earlier runs into the
+    # same directory whose files are still there (e.g. `make parquet`
+    # followed by `make parquet-emb`)
     dbmeta = parse_sql(os.path.join(args.sql_dir, 'dbmeta.sql'))
     now = datetime.now().replace(microsecond=0)
     df = pd.DataFrame({'table_name': sorted(['dbmeta'] + exported),
                        'last_modified': now, 'ready': True})
+    old_path = os.path.join(args.output_dir, 'dbmeta.parquet')
+    if os.path.exists(old_path):
+        old = pq.read_table(old_path).to_pandas()
+        old = old[~old['table_name'].isin(df['table_name'])
+                  & old['table_name'].map(lambda t: os.path.exists(
+                      os.path.join(args.output_dir, t + '.parquet')))]
+        df = pd.concat([old, df]).sort_values('table_name')
     write_parquet(df, dbmeta, args.output_dir)
 
 

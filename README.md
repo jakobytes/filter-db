@@ -51,3 +51,25 @@ in the list become empty, and the frequency and statistics tables
 (`p_clust_freq`, `v_clust_freq`, `word_freq`, `place_stats`) and `dbmeta`
 are computed by the script. Unlike MariaDB, long texts are not truncated to
 the column length.
+
+
+## Embedding similarities (optional)
+
+The verse similarities and clusterings of embedding models are added in a
+separate step, after `make parquet` (or `make dbexport`). For each model,
+put its `v_sim.tsv`, `v_clust.tsv` and `v_clusterings.csv` (with clustering
+IDs not used by the other clusterings) in `$EMB_DIR/<model>/` (by default
+`$DATA_DIR/emb/<model>/`), and run:
+```
+DATA_DIR=... PARQUET_DIR=... EMB_MODELS="model1 model2" make parquet-emb
+```
+or `DB_NAME=... EMB_MODELS=... make dbexport-emb` for MariaDB. This adds the
+tables `v_sim_emb` (the verse similarities of each model, numbered by
+`sim_id` from 1 in the order of `EMB_MODELS`) and `v_clust_sim` (the
+`sim_id` of each embedding clustering), and rewrites `v_clusterings`,
+`v_clust` and `v_clust_freq` with the embedding clusterings added. Runoregi
+uses these tables when they are present.
+
+Keep `EMB_MODELS` set in later runs: `v_clust` and `v_clusterings` are
+rebuilt whenever its value changes, so a run without it removes the
+embedding clusterings from them again.
