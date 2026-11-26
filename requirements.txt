@@ -1,0 +1,7 @@
+# preparing the tables (make all): csvformat, csvcut
+csvkit>=1.0
+# Parquet export (make parquet, make parquet-emb)
+numpy>=1.24
+pandas>=2.0
+pyarrow>=14.0
+shapely>=2.0

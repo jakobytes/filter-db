@@ -28,19 +28,49 @@ need to be calculated at the end, i.e. after the respective source tables
 `v_clust`, `p_clust`, `word_occ` and `verse_poem` have been exported.
 
 
+## Requirements
+
+GNU Make, GNU sed (the `sed` of macOS does not work; install `gnu-sed` and
+put it first in `PATH`) and Python 3 with the packages in
+`requirements.txt` (csvkit for preparing the tables; pandas, pyarrow and
+shapely for the Parquet export):
+```
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+```
+The MariaDB export also needs the `mysql` client.
+
+
 ## Parquet export (without MariaDB)
 
 Instead of loading the tables into MariaDB, they can be written as Parquet
 files (one `<table>.parquet` per table), e.g. for running Runoregi and
-Visualizations on [DuckDB](https://duckdb.org/). After preparing the tables
-as above, run:
+Visualizations on [DuckDB](https://duckdb.org/). This needs no database.
+
+With the requirements installed, run:
 ```
 DATA_DIR=/path/to/filter-data PARQUET_DIR=/path/to/output make parquet
 ```
-(`PARQUET_DIR` defaults to `parquet/`). This needs no database: the target
-builds the files in `data/` if necessary and converts them with
-`scripts/export_parquet.py`, which requires `pyarrow`, `pandas` and
-`shapely` (for the polygons).
+* `DATA_DIR` -- the input data (as for `make all`)
+* `PARQUET_DIR` -- where the Parquet files are written (default `parquet/`)
+* `python` -- the Python interpreter for the export (default `python3`).
+  Activating the virtual environment is simpler, since the csvkit commands
+  (`csvformat`, `csvcut`) need to be in `PATH` as well.
+
+The target first builds the prepared tables in `data/` that are missing or
+out of date (so a separate `make all` is not needed), then converts them
+with `scripts/export_parquet.py`. A second run only rebuilds what changed
+in `DATA_DIR`, but always rewrites the Parquet files. To also add the
+embedding similarities, run `make parquet-emb` afterwards (see below).
+The result is one file per table, plus `dbmeta.parquet` listing the
+exported tables:
+```
+parquet/
+  collectors.parquet  p_sim.parquet  verses.parquet  ...  dbmeta.parquet
+```
+Runoregi on DuckDB reads the tables from the directory or URL given in
+its setting `PARQUET_BASE`.
 
 The conversion follows the table definitions in `tables/`: the column
 types, primary keys and `LOAD DATA` options are read from the SQL files,
