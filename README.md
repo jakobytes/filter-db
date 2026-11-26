@@ -46,17 +46,16 @@ The MariaDB export also needs the `mysql` client.
 
 Instead of loading the tables into MariaDB, they can be written as Parquet
 files (one `<table>.parquet` per table), e.g. for running Runoregi and
-Visualizations on [DuckDB](https://duckdb.org/). This needs no database.
+Visualizations on [DuckDB](https://duckdb.org/).
 
 With the requirements installed, run:
 ```
 DATA_DIR=/path/to/filter-data PARQUET_DIR=/path/to/output make parquet
 ```
-* `DATA_DIR` -- the input data (as for `make all`)
-* `PARQUET_DIR` -- where the Parquet files are written (default `parquet/`)
-* `python` -- the Python interpreter for the export (default `python3`).
-  Activating the virtual environment is simpler, since the csvkit commands
-  (`csvformat`, `csvcut`) need to be in `PATH` as well.
+* `DATA_DIR` -- the input data (css-files)
+* `PARQUET_DIR` -- where the Parquet files are written (defaults to `parquet/`)
+* Activating the virtual environment is recommended, since the csvkit commands
+  (`csvformat`, `csvcut`) need to be in `PATH`.
 
 The target first builds the prepared tables in `data/` that are missing or
 out of date (so a separate `make all` is not needed), then converts them
@@ -69,26 +68,15 @@ exported tables:
 parquet/
   collectors.parquet  p_sim.parquet  verses.parquet  ...  dbmeta.parquet
 ```
-Runoregi on DuckDB reads the tables from the directory or URL given in
-its setting `PARQUET_BASE`.
 
-The conversion follows the table definitions in `tables/`: the column
-types, primary keys and `LOAD DATA` options are read from the SQL files,
-so both exports share one definition of each table. The result mimics the
-database: duplicate primary keys are dropped (keeping the first row) and
-rows are sorted by the key, empty numeric fields become 0, ENUM values not
-in the list become empty, and the frequency and statistics tables
-(`p_clust_freq`, `v_clust_freq`, `word_freq`, `place_stats`) and `dbmeta`
-are computed by the script. Unlike MariaDB, long texts are not truncated to
-the column length.
+The conversion follows the table definitions in `tables/`
+Unlike MariaDB, long texts are not truncated to the column length.
 
 
 ## Embedding similarities (optional)
 
 The verse similarities and clusterings of embedding models are added in a
-separate step, after `make parquet` (or `make dbexport`). For each model,
-put its `v_sim.tsv`, `v_clust.tsv` and `v_clusterings.csv` (with clustering
-IDs not used by the other clusterings) in `$EMB_DIR/<model>/` (by default
+separate step. For each model, put its `v_sim.tsv`, `v_clust.tsv` and `v_clusterings.csv` in `$EMB_DIR/<model>/` (default to
 `$DATA_DIR/emb/<model>/`), and run:
 ```
 DATA_DIR=... PARQUET_DIR=... EMB_MODELS="model1 model2" make parquet-emb
